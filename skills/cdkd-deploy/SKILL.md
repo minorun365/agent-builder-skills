@@ -26,7 +26,7 @@ CDKD changes quickly. Before installing, upgrading, migrating state, or relying 
 2. Query npm registry metadata for the published version and Node.js requirement:
 
    ```bash
-   npm view @go-to-k/cdkd version engines --json
+   npm view @cdkd/cli version engines --json   # the older @go-to-k/cdkd package is deprecated and points here
    ```
 
 3. Compare the installed version with the registry version:
@@ -70,7 +70,7 @@ Pass the selected profile and region consistently. Never infer production safety
 Verify Node.js 20 or newer, the CDK app's normal synth command, and the installed CDKD version. If CDKD is absent, propose the official installation command and get approval before changing the user's global tool installation:
 
 ```bash
-npm install --global @go-to-k/cdkd@<version>
+npm install --global @cdkd/cli@<version>
 ```
 
 Prefer an exact version when reproducibility matters.

@@ -11,9 +11,8 @@
   - 実装パターン
 - AgentCoreBrowser（ビルトインブラウザツール）
   - ツール登録の注意: `.browser` メソッドを渡す
-  - AgentCoreBrowser はリモートブラウザ（Playwright ローカルドライバー不要）
-  - `strands_tools.browser.AgentCoreBrowser` も Playwright driver を必要とする
-  - CodeZip デプロイ時の Playwright 実行権限問題（LocalChromiumBrowser のみ）
+  - AgentCoreBrowser もローカルの Playwright ドライバー（node）を起動する
+  - CodeZip デプロイで Playwright ドライバーの実行権限が落ちる（AgentCoreBrowser・LocalChromiumBrowser の両方）
   - Browser Tool の IAM 権限
 - AgentCore Gateway Policy
   - ENFORCE モードが AWS_IAM で Internal Failure
@@ -163,39 +162,21 @@ agent = Agent(tools=[browser.browser, ...])
 
 `LocalChromiumBrowser` も同様に `local.browser` を渡す。
 
-### AgentCoreBrowser はリモートブラウザ（Playwright ローカルドライバー不要）
+### AgentCoreBrowser もローカルの Playwright ドライバー（node）を起動する
 
-`AgentCoreBrowser()` はリモートの AgentCore Browser Service を呼び出すため、ローカルの Playwright ドライバー（node バイナリ）は不要である。`shutil.copy2` で 118MB の node バイナリをコピーするワークアラウンドを入れると、モジュール初期化でタイムアウトしてデプロイが失敗する。
+ブラウザ本体は AgentCore Browser Service（リモート）で動くが、`strands_tools.browser.AgentCoreBrowser` は接続のために手元で `async_playwright().start()` を呼び、Playwright の node ドライバーを起動してから `connect_over_cdp` でリモートへつなぐ。ローカルの Chromium は要らないが、node ドライバーは `LocalChromiumBrowser` と同じく要る。「リモートブラウザだからドライバーは不要」という説明を見かけても、それを前提にデプロイ方式を選ばない。
 
-```python
-# NG: AgentCoreBrowser にはこのワークアラウンドは不要（デプロイ失敗の原因）
-import shutil, stat
-_node_src = "/var/task/playwright/driver/node"
-shutil.copy2(_node_src, "/tmp/playwright_node")  # 118MBコピー -> タイムアウト
+- `create_browser_session()` は、Playwright が起動していなければ起動してから `chromium.connect_over_cdp(...)` を呼ぶ
+- 手元で `playwright/driver/node` の実行権限を外すと、`async_playwright().start()` が `Cannot launch Node.js executable ... Permission denied` で落ちる。CodeZip で起きる `PermissionError: /var/task/playwright/driver/node` と同じ箇所
+- 権限を外したままでも、実行権限付きのコピーを `PLAYWRIGHT_NODEJS_PATH` で指せば起動できる
 
-# OK: AgentCoreBrowser はそのまま使える
-from strands_tools.browser import AgentCoreBrowser
-browser = AgentCoreBrowser()
-agent = Agent(tools=[browser.browser, ...])
-```
+### CodeZip デプロイで Playwright ドライバーの実行権限が落ちる（AgentCoreBrowser・LocalChromiumBrowser の両方）
 
-### `strands_tools.browser.AgentCoreBrowser` も Playwright driver を必要とする
+CodeZip のパッケージングで node ドライバーの実行ビット（`+x`）が失われ、ブラウザツールの初回呼び出しで上の `PermissionError` になる。
 
-解説記事などで「AgentCoreBrowser はリモートブラウザなので Playwright のローカルドライバー不要」と説明される場合があるが、実際には `strands_tools.browser.AgentCoreBrowser` は内部で Playwright の CDP クライアントを使って AgentCore 側のリモートブラウザに WebSocket 接続する。この CDP 接続に `playwright/driver/node` バイナリの起動が必要なので、CodeZip デプロイで実行権限が落ちると `PermissionError: /var/task/playwright/driver/node` で失敗する。
-
-そのため、**AgentCoreBrowser を使うエージェントも Container デプロイが必須である**。「リモートブラウザだから軽量」と説明されていても、ローカルランタイム側に Playwright driver は依然として必要になる。
-
-### CodeZip デプロイ時の Playwright 実行権限問題（LocalChromiumBrowser のみ）
-
-`LocalChromiumBrowser` を使う場合に限り、CodeZip パッケージングで Playwright ドライバーの実行ビット（`+x`）が失われる。リモートブラウザである `AgentCoreBrowser` ではこの問題は発生しない。
-
-解決策: `/tmp` にコピーし、`get_agent()` 内の遅延初期化で `PLAYWRIGHT_NODEJS_PATH` 環境変数に指定する。
-
-ポイント:
-- `/var/task/` は読み取り専用のため、`os.chmod()` では権限を変更できない
-- Playwright 1.58.0 の `_driver.py` で `PLAYWRIGHT_NODEJS_PATH` 環境変数がサポートされている
-- Docker デプロイでは Dockerfile で権限を設定できるため、この問題は発生しない
-- モジュールレベルで 118MB のファイルコピーを実行すると、デプロイ時のヘルスチェックでタイムアウトする
+- 第一候補は Container デプロイにする。Dockerfile で権限を持たせられるので起きない
+- CodeZip のままなら、`/tmp` へ node をコピーして `chmod +x` し、`PLAYWRIGHT_NODEJS_PATH` で指す。`/var/task/` は読み取り専用なので `os.chmod()` では変えられない
+- このコピーは `get_agent()` などの遅延初期化の中で行う。node は百数十MBあり、モジュールの読み込み時にコピーするとデプロイ時のヘルスチェックがタイムアウトして失敗する
 
 ### Browser Tool の IAM 権限
 
