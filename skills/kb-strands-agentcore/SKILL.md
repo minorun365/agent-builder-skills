@@ -22,7 +22,7 @@ user-invocable: true
 
 - `references/overview.md`: 元の概要・前提、基本情報、インストール
 - `references/agent-and-events.md`: Agent作成、実行方法、イベントタイプ
-- `references/tools.md`: ツールの定義（@toolデコレータ、非同期、ToolContextなど）
+- `references/tools.md`: ツールの定義（@toolデコレータ、非同期、ToolContext、同じ回のツール呼び出しが並行に動くときの罠）
 - `references/conversation.md`: 会話履歴の管理（ConversationManager、セッション永続化）
 - `references/agentcore-integration.md`: Bedrock AgentCore との統合、Bedrockプロンプトキャッシュが突然停止する問題
 - `references/troubleshooting.md`: トラブルシューティング、関連スキル、参考リンク

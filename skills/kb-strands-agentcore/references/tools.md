@@ -131,3 +131,14 @@ def web_search(query: str) -> str:
 `tavily-python` パッケージを使う方法もあるが、`urllib.request` なら依存パッケージを増やさずに済む。Docker/AgentCoreのビルド時間の短縮にもつながる。
 
 ---
+
+
+## 同じ回のツール呼び出しは並行に動く
+
+モデルが1回の返事で複数のツール呼び出しを返すと、Strands は既定で `ConcurrentToolExecutor` を使い、それらを並行に実行する（`Agent(tool_executor=None)` のとき）。「3つのファイルをそれぞれ変換して」のような頼みでは、同じツールが同時に3回走る。
+
+- 在庫や残高のように同じ行を書き換えるツールは、同時の呼び出しどうしがぶつかる。DynamoDB の `TransactWriteItems` は同じ項目への同時のトランザクションを、理由 `TransactionConflict` で取り消す（`ConditionalCheckFailed` とは別の理由）。理由を見て、少し待ってやり直す。条件の不成立と取り違えてエラーの文をモデルへ返さない
+- 「この回ではもう処理した」のような状態を見て2回目を断る検査は、同時の呼び出しが両方とも通り抜ける。1回に限りたいなら、条件付きの書き込みで止める
+- 呼び出しの順番を前提にしない。返事に残り件数のような値を載せると、先に終わった1本目でも、全部を数えたあとの値になることがある
+- ツールの中の例外は、モデルには失敗したことしか伝わらず、ログにも残らないことがある。想定される失敗は status 付きの返事に変え、ログへ記録する
+- 順に動かしたいときは `from strands.tools.executors import SequentialToolExecutor` で `Agent(tool_executor=SequentialToolExecutor())` を渡す
