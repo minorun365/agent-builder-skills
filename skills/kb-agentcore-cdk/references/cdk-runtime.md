@@ -150,7 +150,7 @@ const endpoint = runtime.addEndpoint('my-endpoint');  // DEFAULT + my-endpoint �
 POST https://bedrock-agentcore.{region}.amazonaws.com/runtimes/{URLエンコードARN}/invocations?qualifier={endpointName}
 ```
 
-ARN は必ず `encodeURIComponent()` で完全に URL エンコードする。
+ARN は `encodeURIComponent()` で完全に URL エンコードする。
 
 ### JWT認証時はHTTPS直接呼び出し（SDK非対応）
 

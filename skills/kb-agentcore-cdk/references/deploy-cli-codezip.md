@@ -6,6 +6,7 @@
   - update_agent_runtime は全フィールド置換（パッチ更新ではない）
   - agentcore deploy で認証設定がリセットされる
   - Runtime を更新しても、続いている会話は古いコードのまま答える
+  - 前に作ったランタイムを再デプロイすると、変えていない部分で起動に失敗する
 - JWT 認証時の SDK/CLI 制約
   - JWT認証時に SDK/CLI で Authorization method mismatch
 - CodeZip デプロイの罠
@@ -71,6 +72,14 @@ control.update_agent_runtime(
 確認の仕方：デプロイ後の確認は、アプリが実際に使う会話IDで行う。新しい会話IDで呼ぶと新しい実行環境が立ち上がるため、成功したように見えても確認にならない。
 
 解決策：`bedrock-agentcore` の `stop_runtime_session` で古い実行環境を止める。恒久対策としては、CDK なら `Asset.assetHash` のようにコードの版を示す値を会話IDに含め、デプロイのたびに会話IDが変わるようにする。会話の記憶は実行環境の中ではなく、AgentCore Memory などの外部に置く作りが前提になる。
+
+### 前に作ったランタイムを再デプロイすると、変えていない部分で起動に失敗する
+
+症状：何か月か前に作ったランタイムを少し直して再デプロイしたら、触っていない import で起動に失敗する。
+
+原因：`requirements.txt` の版が固定されていないと、ビルドのたびにその時点の最新版が入る。たとえば `strands-agents-tools` は 0.9.0（2026-11-04）でツールの import がエラーになる形へ変わり、`browser`・`current_time`・`rss` などを使うコードは書き換えなしでは動かなくなった。
+
+解決策：再デプロイの前に `requirements.txt` の版が固定されているかを見て、固定する。予備の経路でしか使わないライブラリは関数の中で import し、起動そのものを止めないようにする。
 
 ---
 

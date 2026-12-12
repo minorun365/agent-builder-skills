@@ -1,12 +1,12 @@
 ---
 name: kb-demo-app-auth
-description: デモアプリ・Webアプリの Cognito 認証のおすすめ構成。「Googleで続ける」か「メール（パスキーかメールのワンタイムコード。パスワードなし）」の2経路をCDKとフロントでどう組むか、パスキーが動かない設定の罠、Google client secret の置き場、ログイン画面のUX規約、Googleの同意画面に出るアプリ名の扱い。新しくデモアプリを作るとき、既存アプリの認証を作り直すとき、パスキーやGoogleログインが動かないときに読む。
+description: デモアプリ・Webアプリの Cognito 認証のおすすめ構成。「Googleで続ける」か「メール（コードで登録し、ふだんはパスキー必須。パスワードなし）」の2経路をCDKとフロントでどう組むか、パスキーが動かない設定の罠、Google client secret の置き場、ログイン画面のUX規約、組織の中だけで使うデモの公開範囲、Googleの同意画面に出るアプリ名の扱い。新しくデモアプリを作るとき、既存アプリの認証を作り直すとき、パスキーやGoogleログインが動かないときに読む。
 user-invocable: true
 ---
 
 # デモアプリの Cognito 認証（おすすめ構成）
 
-デモアプリや Web アプリの認証は、特に指定がなければ「Googleで続ける」かメール（パスキーかメールのワンタイムコード）の構成にし、パスワードは使わない。
+デモアプリや Web アプリにログインを付けるときは、特に指定がなければ「Googleで続ける」か、メール（コードで登録し、ふだんはパスキー必須）の構成にし、パスワードは使わない。ログインを付けない作り（誰でも使える）は選んでよいが、メールのコードだけで毎回入れる形は作らない。受信箱を開ける人なら誰でも入れて、2つ目の確認の手段にならないためだ。
 
 動く実物は [minorun365/marp-agent](https://github.com/minorun365/marp-agent) にあるので、迷ったら実物を読む。設計の背景は同リポジトリの `docs/authentication-options.md` に書いてある。
 
@@ -21,36 +21,53 @@ user-invocable: true
 
 ---
 
+## 0. 組織の中だけで使うデモの公開範囲
+
+社員だけが使うデモは、特に指定がなければ「画面は組織の出口 IP からだけ開ける」と「自己登録は組織のメールのドメインだけ」の2つを最初から組む。IP 制限が無く誰でも自己登録できるデモは、URL を知った外部の人に、組織が費用を払う生成 AI を使われてしまう。
+
+- 画面：CloudFront の `webAclId` に、組織の出口 IP だけを許す Web ACL を指定する。Web ACL は1つごとに月額がかかるので、同じアカウントのデモで1つを共用し、デモごとに作らない。
+- 登録：User Pool に PreSignUp のトリガーを足し、メールのドメインが許可リストに無ければ例外を投げる。Google 経由の初回ログインも `PreSignUp_ExternalProvider` で同じトリガーを通る。インラインの Lambda（`Code.fromInline`）で書けば束ねる手間が無い。
+- 外部の人に触ってもらうデモだけ、この既定を外して公開範囲を決める。
+
 ## 1. 利用者から見た形
 
 | 経路 | 初回 | 2回目以降 |
 |---|---|---|
 | Google | 「Googleで続ける」で登録とログインが同時に終わる | Google |
-| メール | メールアドレスだけで登録し、確認コードを入れるとそのままログイン | メールのワンタイムコード（パスキーを登録すれば顔・指紋） |
+| メール | メールアドレスで登録し、確認コードで入った直後にパスキーを登録 | パスキー（顔・指紋・PIN）。端末を替えたらメールのコードから登録し直す |
 
 - パスワードは使わない方針とし、画面に入力欄を置かず、App Client にもパスワードの経路を開けない（下の CDK）。
-- メールのコードは Cognito 標準メールで送る。上限は AWS アカウントあたり1日50通で、ログインのたびに1通使うためデモ規模なら収まる。上限に近づいたら SES の本番利用申請を検討する。
-- パスキーの登録は任意で、登録しなくてもメールのコードだけで期限なく使える。
+- メールのコードは Cognito 標準メールで送る。上限は AWS アカウントあたり1日50通で、使うのは登録と端末の追加のときだけなので、デモ規模なら収まる。上限に近づいたら SES の本番利用申請を検討する。
+- メール経路はパスキー必須にする。メールのコードは最初の登録と端末の追加にだけ使う（下の「パスキー必須の組み方」）。
 - Google 利用者は本人確認を Google 側が担当しているため、パスキー登録を案内しない。
 
 ## 2. ログイン画面のUX規約
 
 1画面目は「Googleで続ける」と、メールアドレス入力および「メールで続ける」の2択に絞る。
 
-メールを入力した次の画面では、「パスキーでログイン」と「メールにコードを送る」を常に並べて出す。存在しないアドレスでも Cognito は同じ応答を返すため、コードが来ない人への案内（登録し直しなど）はコード入力の画面に置く。
+メールを入力した次の画面では、「パスキーでログイン」（主）と、メールのコードで登録する従のボタンを常に並べて出す。従のボタンの文言は「はじめての方・端末を替えた方」とし、ふだんの入り方に見せない。存在しないアドレスでも Cognito は同じ応答を返すため、コードが来ない人への案内（登録し直しなど）はコード入力の画面に置く。
 
 > パスキー登録の有無で画面を出し分けない。出し分けると「そのメールアドレスが登録済みか」を第三者へ教えることになる。同じ理由で、存在しないアドレスも認証失敗も表示は「メールアドレスまたは認証情報を確認してください。」に統一し、Cognito 側も `preventUserExistenceErrors: true` にする。
 
-メールのコードでログインした利用者には、成功後に一度だけパスキー登録を案内する。ログイン画面を自作するときも、Cognito のマネージドログイン（Hosted UI）に任せるときも同じ扱いで、最初の実装から組み込む。
+メールのコードで入った利用者には、その場でパスキーの登録画面を出し、「あとで」は置かない。登録したら一度サインアウトし、そのパスキーで入り直してもらう。API はパスキーで入るまで中身を返さない（下の「パスキー必須の組み方」）ので、登録を飛ばされても使えない。ログイン画面を自作するときも、Cognito のマネージドログイン（Hosted UI）に任せるときも同じ扱いで、最初の実装から組み込む。
 
-- 選択肢は「パスキーを登録」と「あとで」の2つにする
-- 「あとで」を押されたら30日間は再案内しない（`localStorage` か cookie に押した時刻を持つ）
-- 専用の設定画面は作らず、ログイン後のメイン画面も変えない
+- メインの画面は変えず、ヘッダーかメニューに「パスキー」を1つ置き、自分のパスキーの一覧・削除・この端末の追加（`listWebAuthnCredentials`・`deleteWebAuthnCredential`・`associateWebAuthnCredential`）をまとめる
+- 端末を替えた人も、メールのコードから同じ流れで何度でも自分で登録できる
 
-マネージドログインは、この案内を自分からはほとんど出さない。登録を勧めるのは利用者が自分で新規登録した瞬間だけで、管理者が作ったユーザーや既存ユーザーには何も出ない（AWS 公式ドキュメントに記載）。そのため、次の処理をアプリ側で組む。
+### パスキー必須の組み方
+
+- 画面の API：アクセストークンの `amr` に `swk`（端末のパスキー）か `hwk`（セキュリティキー）が無ければ `403 {"error":"passkey_required"}` を返し、画面はそれを受けて登録画面へ回す。判定は全部のルートが通る共通の処理に置く。User Pool の MFA は OFF のまま（ON にするとメールのコードを1つ目の手段に使えなくなる）
+- Google で入った人は Google 側の本人確認に任せる経路なので、Google 経由のトークン（アクセストークンの `username` が User Pool の Google の IdP 名で始まる、`cognito:groups` に `<pool>_Google` がある）をパスキーと同じく通す。最初に組むときに、実トークンにどの値が載るかを確かめてから判定を書く
+- 本番画面をエージェントが確かめる確認用アカウント（下の「改修後の本番画面は…」）はパスワードで入るので `amr` が `pwd` になる。`pwd` を通すのは、トークンの `sub` が設定で渡した確認用アカウントの sub と一致するときだけにし、値が空なら誰も通さない
+- User Pool は `passkeyUserVerification: REQUIRED` にし、`deletionProtection` を有効にする
+- デプロイの前に、本番の実トークンに `amr` が載るかを確認用アカウントで確かめる。載らないまま出すと全員が 403 になる
+
+### マネージドログインでパスキーの登録画面を出す
+
+マネージドログインは、パスキーの登録画面を自分からはほとんど出さない。登録を勧めるのは利用者が自分で新規登録した瞬間だけで、管理者が作ったユーザーや既存ユーザーには何も出ない（AWS 公式ドキュメントに記載）。そのため、次の処理をアプリ側で組む。
 
 - App Client のスコープに `aws.cognito.signin.user.admin`（CDK では `OAuthScope.COGNITO_ADMIN`）を足し、認可要求でも求める
-- コードをトークンに替えた直後、本人のアクセストークンで `ListWebAuthnCredentials` を呼び、0件なら案内を出す。IAM の権限は要らず、数えられなかった場合は案内を出さずに通す
+- コードをトークンに替えた直後、本人のアクセストークンで `ListWebAuthnCredentials` を呼び、0件なら登録画面へ送る。IAM の権限は要らない。数えられなかったときも登録画面へ送り、API の 403 を受けたときも同じ画面へ回す
 - 「登録」を押されたら `https://<Cognitoドメイン>/passkeys/add?client_id=…&redirect_uri=…` へ送る。`response_type` や `state`、PKCE も付けられ、登録後はコードつきで戻る
 - Cognito 側のログインは1時間で切れる。切れていると登録画面を出さずに `redirect_uri?result=invalid_session` へ戻るため、受けたらログインし直してから登録画面へ送る
 
@@ -72,7 +89,8 @@ this.userPool = new cognito.UserPool(this, 'UserPool', {
     allowedFirstAuthFactors: { password: true, passkey: true, emailOtp: true },   // ③ password は Cognito の仕様で外せない（PasswordAuthenticationCannotDisabled）
   },
   passkeyRelyingPartyId: props.appDomain,                          // ④ 配信ドメインと完全一致させる
-  passkeyUserVerification: cognito.PasskeyUserVerification.PREFERRED,
+  passkeyUserVerification: cognito.PasskeyUserVerification.REQUIRED,   // パスキー必須にするので本人確認（顔・指紋・PIN）も必須
+  deletionProtection: true,
 });
 
 this.userPoolClient = this.userPool.addClient('WebClient', {
@@ -100,13 +118,14 @@ await signIn({ username: email, options: { authFlowType: 'USER_AUTH', preferredC
 await signIn({ username: email, options: { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' } });
 await confirmSignIn({ challengeResponse: code });
 
-// パスワードなしで新規登録 → 確認コードでそのままログイン
+// パスワードなしで新規登録 → 確認コードでそのままログイン（このあとパスキーの登録画面へ）
 await signUp({ username: email, options: { userAttributes: { email }, autoSignIn: { authFlowType: 'USER_AUTH' } } });
 await confirmSignUp({ username: email, confirmationCode: code });   // nextStep は COMPLETE_AUTO_SIGN_IN
 await autoSignIn();
 
-// ログイン後にパスキーを登録
+// メールのコードで入った直後にパスキーを登録し、いったんサインアウトしてパスキーで入り直す
 await associateWebAuthnCredential();
+await signOut();
 ```
 
 `Amplify.configure` の `Auth.Cognito` には `userPoolId` と `userPoolClientId` を渡すだけでよい。Google を使うときだけ `loginWith.oauth` を足す（次節）。
@@ -200,13 +219,13 @@ Cognito は、メールアドレスが同じでもローカルユーザーと Go
 
 パスキーは「画面が出た」だけでは動作確認にならない。次を実操作で確認する。
 
-1. メールで新規登録 → 確認コード → ログイン
-2. パスキー登録 → いったんサインアウト → パスキーでログイン
+1. メールで新規登録 → 確認コード → その場でパスキーの登録画面が出ること。登録せずに API を呼ぶと 403 になること
+2. パスキー登録 → いったんサインアウト → パスキーでログインし、API が中身を返すこと
 3. パスキー未登録の状態でパスキーを押し、共通エラーが出てメールのコードへ戻れることと、届いたコードのメールが日本語になっていること
 4. Google ログイン（有効にした場合）
 5. PC と iPhone の両方（iOS Simulator か実機の Safari）
 
-`localhost` は RP ID が `localhost` になるため、本番ドメインで登録したパスキーはローカルでは使えない。ローカルではメールのコードで確認する。画面だけを手元で起動し、本番の User Pool につないで試してもよい。
+`localhost` は RP ID が `localhost` になるため、本番ドメインで登録したパスキーはローカルでは使えない。メールのコードだけでは API が 403 を返すので、ローカルでは確認用アカウントで確認する。画面だけを手元で起動し、本番の User Pool につないで試してもよい。
 
 ### 改修後の本番画面はエージェントが自分でログインして確かめる
 

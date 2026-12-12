@@ -54,7 +54,7 @@ agent = Agent(model=model)
 
 なお、Sonnet 4.5 以前には `apac.` プロファイルが存在したが、Sonnet 4.6 では廃止され、`jp.` と `au.` に分かれた。韓国・シンガポール・インドなどは `global.` のみ対応している。
 
-呼び出し元リージョンにも制約があり、プロファイルのプレフィックスはクライアントのリージョンと揃っていないと使えない。us-east-1 のクライアントから `jp.` を指定すると `ValidationException: The provided model identifier is invalid` になる。上のコード例のように `region_name` と `model_id` を必ずセットで切り替える。
+呼び出し元リージョンにも制約があり、プロファイルのプレフィックスはクライアントのリージョンと揃っていないと使えない。us-east-1 のクライアントから `jp.` を指定すると `ValidationException: The provided model identifier is invalid` になる。上のコード例のように `region_name` と `model_id` をセットで切り替える。
 
 #### モデルIDの確認方法（AWS CLI）
 

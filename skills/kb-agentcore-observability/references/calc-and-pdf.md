@@ -28,7 +28,8 @@ def current_time() -> str:
 ポイントは以下の通り。
 - システムプロンプトの「+9時間して」は不確実なため、タイムゾーン変換もツール側で完結させる
 - `Python の weekday()` は月曜=0なので、日本語曜日配列のインデックスと一致する
-- `strands_tools.current_time` の代わりにカスタムツールを使う
+- `strands_tools.current_time` の代わりにカスタムツールを使う。`strands-agents-tools` は 0.9.0 でツールの import がエラーになる形へ変わったので、`current_time` はそもそも使えなくなっている
+- 移行先として案内される `ContextInjector` で時刻を渡す方法は、BedrockModel では最新のメッセージにしか添えられず、ツールを呼んだあとの回答では注入した時刻が消える。Agent を使い回すなら、時刻は利用者の発言の頭に付けて渡す
 
 ---
 

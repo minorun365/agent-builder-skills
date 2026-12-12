@@ -31,7 +31,7 @@ OTEL有効時はログ形式がJSON（OTEL形式）に変わるため、従来�
 対処するには、`session.id` をparseしてユニークカウントする。
 
 ```
-# 旧方式（OTELログでは効かない）
+# 旧方式（OTELログには一致しない）
 filter @message like /invocations/ or @message like /POST/
 
 # 新方式（OTEL対応）

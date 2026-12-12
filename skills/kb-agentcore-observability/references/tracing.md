@@ -6,6 +6,8 @@
 2. Agents View / Sessions View / Traces View で確認できる
 3. トレースの確認画面は AgentCoreコンソールではなく **CloudWatchコンソール側** にあるので注意する
 
+Strands のアプリを AgentCore Runtime で動かすと、会話の本文（システムプロンプト・入力・出力）は `aws/spans` ロググループの span の events に入り、ロググループの保持期間のあいだ残る。Bedrock の呼び出しログで本文を残さない設定にしても、このアプリの本文は GenAI Observability の画面から読める。個人情報や機密を扱うアプリでは、`aws/spans` の保持期間と読める人の範囲もあわせて決める。
+
 ---
 
 ## ローカル開発でのトレース確認（コンソールエクスポーター）

@@ -13,7 +13,7 @@ user-invocable: true
 
 Bedrock AgentCore Identity を使った外部サービスとの OAuth2 連携パターンを記録する。
 
-## `@requires_access_token` と `@tool` は必ず分離する
+## `@requires_access_token` と `@tool` は分離する
 
 `@tool` と `@requires_access_token` を同じ関数に重ねると、パラメータ解析が干渉してツールが正しく動作しない。エージェントが `access_token` を入力パラメータとして要求してしまう。
 
